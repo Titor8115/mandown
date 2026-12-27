@@ -1,0 +1,272 @@
+name: Linux packages
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+concurrency:
+  group: packages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  deb:
+    name: deb (${{ matrix.distro }})
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian-bookworm
+            image: debian:bookworm
+          - distro: debian-trixie
+            image: debian:trixie
+          - distro: ubuntu-jammy
+            image: ubuntu:22.04
+          - distro: ubuntu-noble
+            image: ubuntu:24.04
+    steps:
+      - name: Prepare container
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates libstdc++6
+      - uses: actions/checkout@v7
+      - name: Check packaging metadata
+        run: ./packaging/scripts/check-version.sh
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential debhelper fakeroot gperf \
+            libconfig-dev libncurses-dev libxml2-dev pkg-config
+      - name: Build package
+        run: dpkg-buildpackage -us -uc -b
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          cp ../*.deb ../*.buildinfo ../*.changes artifacts/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-deb-${{ matrix.distro }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  rpm:
+    name: rpm (${{ matrix.distro }})
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: fedora-latest
+            image: fedora:latest
+          - distro: fedora-43
+            image: fedora:43
+          - distro: opensuse-leap-15.6
+            image: opensuse/leap:15.6
+          - distro: opensuse-tumbleweed
+            image: opensuse/tumbleweed:latest
+    steps:
+      - name: Prepare container
+        run: |
+          if command -v dnf >/dev/null 2>&1; then
+            dnf install -y git ca-certificates libstdc++
+          else
+            zypper --non-interactive refresh --force
+            zypper --non-interactive install git ca-certificates libstdc++6
+          fi
+      - uses: actions/checkout@v7
+      - name: Check packaging metadata
+        run: ./packaging/scripts/check-version.sh
+      - name: Install build dependencies
+        env:
+          DISTRO: ${{ matrix.distro }}
+        run: |
+          if command -v dnf >/dev/null 2>&1; then
+            dnf install -y gcc make gperf gawk rpm-build \
+              ncurses-devel libxml2-devel libconfig-devel
+          else
+            zypper --non-interactive refresh --force
+            # Tumbleweed ships busybox-gawk, which conflicts with the gawk
+            # package required by rpm-build.
+            zypper --non-interactive remove busybox-gawk || true
+            if [ "$DISTRO" = "opensuse-leap-15.6" ]; then
+              # Leap 15.6 may have a newer libncurses6 installed than the
+              # available ncurses-devel expects.  Pick the newest 6.1-series
+              # ncurses-devel (ignoring the legacy 4.x compatibility package)
+              # and install the matching libncurses6, allowing the downgrade.
+              ncurses_ver=$(LC_ALL=C zypper --non-interactive search -s -t package \
+                --match-exact ncurses-devel 2>/dev/null \
+                | awk '$2 == "ncurses-devel" && $4 ~ /^6\.1-/ {print $4}' \
+                | sort -V | tail -1)
+              if [ -n "$ncurses_ver" ]; then
+                zypper --non-interactive install --oldpackage --force-resolution \
+                  "libncurses6=$ncurses_ver" "ncurses-devel=$ncurses_ver"
+              else
+                zypper --non-interactive install --oldpackage --force-resolution \
+                  ncurses-devel libncurses6
+              fi
+            else
+              zypper --non-interactive install ncurses-devel
+            fi
+            zypper --non-interactive install gcc make gperf gawk rpm-build \
+              libxml2-devel libconfig-devel
+          fi
+      - name: Build package
+        run: ./packaging/scripts/build-rpm.sh
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          cp dist/*.rpm artifacts/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-rpm-${{ matrix.distro }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  arch:
+    name: arch (archlinux)
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Prepare container
+        run: |
+          pacman -Syu --noconfirm --needed git ca-certificates
+      - uses: actions/checkout@v7
+      - name: Check packaging metadata
+        run: ./packaging/scripts/check-version.sh
+      - name: Install build dependencies
+        run: |
+          pacman -S --noconfirm --needed base-devel shadow gperf ncurses libxml2 libconfig pkgconf
+      - name: Build package
+        run: ./packaging/scripts/ci-arch.sh "$PWD"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-arch
+          path: artifacts/*
+          if-no-files-found: error
+
+  alpine:
+    name: apk (${{ matrix.distro }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: alpine-latest
+            image: alpine:latest
+          - distro: alpine-3.22
+            image: alpine:3.22
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check packaging metadata
+        run: ./packaging/scripts/check-version.sh
+      - name: Build package
+        run: |
+          mkdir -p artifacts
+          docker run --rm \
+            -v "$PWD:/src" \
+            -w /src \
+            "${{ matrix.image }}" \
+            /bin/sh -ec '
+              apk add --no-cache alpine-sdk gperf ncurses-dev \
+                libxml2-dev libconfig-dev pkgconf
+              /src/packaging/scripts/ci-alpine.sh /src
+            '
+          sudo chown -R "$(id -u):$(id -g)" artifacts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-apk-${{ matrix.distro }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  macos:
+    name: dmg (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check packaging metadata
+        run: ./packaging/scripts/check-version.sh
+      - name: Install build dependencies
+        run: |
+          brew install pkg-config gperf libconfig libxml2 ncurses dylibbundler
+      - name: Build DMG
+        run: ./packaging/scripts/build-macos-dmg.sh "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-macos-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: Publish release assets
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [deb, rpm, arch, alpine, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build source archives
+        run: |
+          ./packaging/scripts/make-tarball.sh
+          ./packaging/scripts/make-orig-tarball.sh
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: packages-*
+      - name: Stage release assets
+        run: |
+          mkdir -p release
+          for artifact in artifacts/packages-*; do
+            [ -d "$artifact" ] || continue
+            label=$(basename "$artifact")
+            label=${label#packages-}
+            for f in "$artifact"/*.deb "$artifact"/*.rpm \
+                     "$artifact"/*.pkg.tar.* "$artifact"/*.apk \
+                     "$artifact"/*.dmg; do
+              [ -e "$f" ] || continue
+              case "${f##*/}" in
+                *-dbgsym_*.deb|*-debuginfo-*.rpm|*-debugsource-*.rpm|*-debug-*.pkg.tar.*|*-dbg-*.apk)
+                  continue
+                  ;;
+              esac
+              case "$f" in
+                *.dmg) cp "$f" "release/${f##*/}" ;;
+                *) cp "$f" "release/${label}-${f##*/}" ;;
+              esac
+            done
+          done
+      - name: List release assets
+        run: find release dist -maxdepth 2 -type f -print
+      - name: Publish
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            release/*
+            dist/*.tar.gz
+          fail_on_unmatched_files: true
+          generate_release_notes: true

@@ -1,0 +1,5 @@
+mandown (1.16.0-1) unstable; urgency=medium
+
+  * Initial Debian packaging.
+
+ -- Gravis <>  Sun, 27 Dec 2026 00:00:00 +0000

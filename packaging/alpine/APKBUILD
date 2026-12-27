@@ -1,0 +1,25 @@
+pkgname=mandown
+pkgver=1.16.0
+pkgrel=0
+pkgdesc="Man-page inspired Markdown pager"
+url="https://github.com/Titor8115/mandown"
+arch="all"
+license="GPL-3.0-or-later AND MIT"
+makedepends="gcc make gperf ncurses-dev libxml2-dev libconfig-dev pkgconf"
+subpackages="$pkgname-doc"
+options="!check"
+source="$pkgname-$pkgver.tar.gz"
+builddir="$srcdir/$pkgname-$pkgver"
+
+build() {
+    cd "$builddir"
+    make PREFIX=/usr CONFIGDIR="$builddir/.mdn-config"
+}
+
+package() {
+    cd "$builddir"
+    make install-bin DESTDIR="$pkgdir" PREFIX=/usr CONFIGDIR="$builddir/.mdn-config"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 mdnrc "$pkgdir/usr/share/doc/$pkgname/mdnrc"
+}

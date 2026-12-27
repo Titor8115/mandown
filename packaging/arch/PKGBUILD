@@ -1,0 +1,28 @@
+# Maintainer: Gravis
+pkgname=mandown
+pkgver=1.16.0
+pkgrel=1
+pkgdesc='Man-page inspired Markdown pager'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Titor8115/mandown'
+license=('GPL-3.0-or-later' 'MIT')
+depends=('ncurses' 'libxml2' 'libconfig')
+makedepends=('gcc' 'make' 'gperf' 'pkgconf')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+  # Arch ships the wide-character ncurses headers as /usr/include/ncurses.h
+  # rather than /usr/include/ncursesw/ncurses.h, so use the ncurses pkg-config
+  # entry and do not define WIDE_NCURSES.
+  make PREFIX=/usr CONFIGDIR="$srcdir/mdn-config" CURSES_PKG=ncurses DEFINES=
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  make install-bin DESTDIR="$pkgdir" PREFIX=/usr CONFIGDIR="$srcdir/mdn-config"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 mdnrc "$pkgdir/usr/share/doc/$pkgname/mdnrc"
+}
