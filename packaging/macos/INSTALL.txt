@@ -1,0 +1,25 @@
+mandown - mdn
+=============
+
+This disk image contains a relocatable build of the mdn Markdown pager for
+macOS.
+
+Option 1: run from a folder
+  1. Copy the "mandown" folder to a location such as ~/Applications.
+  2. Add its bin directory to PATH:
+       export PATH="$HOME/Applications/mandown/bin:$PATH"
+  3. Run:
+       mdn README.md
+
+Option 2: install system-wide
+  sudo ./install.sh
+  This installs the binary under /usr/local/bin, its bundled libraries
+  under /usr/local/lib/mandown, and documentation under
+  /usr/local/share/doc/mandown.
+
+The binary is ad-hoc signed but not notarized.  If macOS refuses to run it,
+remove the quarantine attribute from the copied folder:
+  xattr -dr com.apple.quarantine /path/to/mandown
+
+The first run creates a commented configuration file at
+$XDG_CONFIG_HOME/mdn/mdnrc or ~/.config/mdn/mdnrc.

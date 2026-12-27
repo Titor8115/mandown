@@ -10,3 +10,5 @@ mdn
 compile_commands.json
 libmandown.a
 libmandown.so
+dist/
+artifacts/

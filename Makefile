@@ -113,13 +113,15 @@ OBJECTS      = $(SOURCES:%.c=$O/%.o)
 
 .SECONDEXPANSION:
 .PRECIOUS: $O/%
-.PHONY: all debug clean install uninstall
+.PHONY: all debug clean install install-bin install-lib uninstall
 
 all: $(TARGET)
 debug: DEFINES += -DDEBUG
 debug: $(TARGET)
 # executables
-$(TARGET): $(CLI_OBJECTS) $(LIB_OBJECTS)
+# mdn statically links the markdown library archive.  Distribution packages
+# install only the resulting executable, not the library or headers.
+$(TARGET): $(CLI_OBJECTS) $(LIB_A)
 	@$(MKDIR_P) $(CONFIGDIR)
 	@echo
 	@echo "Formula:    " $@
@@ -155,9 +157,14 @@ clean:
 	@echo "Remove:   " $O $(TARGET) $(LIB_A) $(LIB_SO)
 	@$(RM_RF) $O $(TARGET) $(LIB_A) $(LIB_SO)
 
-install: $(TARGET) $(LIB_A) $(LIB_SO)
-	$(INSTALL) -dm755 $(DESTDIR)$(bindir) $(DESTDIR)$(incdir) $(DESTDIR)$(libdir)
+install: install-bin install-lib
+
+install-bin: $(TARGET)
+	$(INSTALL) -dm755 $(DESTDIR)$(bindir)
 	$(INSTALL) -m755 $(TARGET) $(DESTDIR)$(bindir)/$(TARGET)
+
+install-lib: $(LIB_A) $(LIB_SO)
+	$(INSTALL) -dm755 $(DESTDIR)$(incdir) $(DESTDIR)$(libdir)
 	$(INSTALL) -m644 src/$(BASENAME).h $(DESTDIR)$(incdir)/$(BASENAME).h
 	$(INSTALL) -m644 $(LIB_A) $(LIB_SO) $(DESTDIR)$(libdir)
 

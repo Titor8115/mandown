@@ -1,0 +1,22 @@
+Source: mandown
+Section: text
+Priority: optional
+Maintainer: Gravis <>
+Build-Depends: debhelper-compat (= 13),
+               gperf,
+               libconfig-dev,
+               libncurses-dev,
+               libxml2-dev,
+               pkg-config
+Standards-Version: 4.7.0
+Homepage: https://github.com/Titor8115/mandown
+Rules-Requires-Root: no
+
+Package: mandown
+Architecture: any
+Depends: ${shlibs:Depends},
+         ${misc:Depends}
+Description: man-page inspired Markdown pager
+ Mandown renders Markdown and a subset of HTML as a paged, man-page
+ style document in the terminal.  The mdn command supports scrolling,
+ hyperlink inspection and a configurable colour scheme.

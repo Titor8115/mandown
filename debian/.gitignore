@@ -1,0 +1,7 @@
+.debhelper/
+files
+debhelper-build-stamp
+mandown/
+mandown-config/
+*.debhelper
+*.substvars

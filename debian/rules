@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+# The upstream build creates its user configuration directory in $HOME while
+# linking.  Keep that out of the build user's home and inside debian/.
+MDN_CONFIGDIR = $(CURDIR)/debian/mandown-config
+
+override_dh_auto_build:
+	$(MAKE) PREFIX=/usr CONFIGDIR=$(MDN_CONFIGDIR)
+
+override_dh_auto_install:
+	$(MAKE) install-bin PREFIX=/usr DESTDIR=$(CURDIR)/debian/mandown \
+		CONFIGDIR=$(MDN_CONFIGDIR)
+
+# Release packages are stripped and do not ship a separate debug-symbol
+# package.
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
