@@ -83,7 +83,7 @@ bufnew(size_t unit) {
     if (ret) {
         ret->data = 0;
         ret->size = ret->asize = 0;
-        ret->unit = unit;
+        ret->unit = unit ? unit : 1;
     }
     return ret;
 }
